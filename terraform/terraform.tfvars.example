@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (NOT committed to Git) and fill in.
+aws_profile = "default"
+email_from  = "your-email@example.com"
+email_to    = "your-email@example.com"
+min_bonus   = 100
+club_member = false
+schedule    = "rate(2 hours)"

@@ -1,0 +1,45 @@
+variable "region" {
+  description = "AWS region"
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "aws_profile" {
+  description = "AWS CLI profile used to authenticate (from ~/.aws/credentials). Can also be set with TF_VAR_aws_profile"
+  type        = string
+  default     = "default"
+}
+
+variable "email_from" {
+  description = "Alert sender (must be verified in SES)"
+  type        = string
+}
+
+variable "email_to" {
+  description = "Alert recipient (must also be verified while SES is in sandbox)"
+  type        = string
+}
+
+variable "schedule" {
+  description = "Run frequency (EventBridge schedule expression)"
+  type        = string
+  default     = "rate(2 hours)"
+}
+
+variable "min_bonus" {
+  description = "Minimum Livelo -> LATAM Pass transfer bonus (%) to alert. 0 = no filter"
+  type        = number
+  default     = 100
+}
+
+variable "club_member" {
+  description = "Whether the user subscribes to Clube Livelo/LATAM Pass. When false, the e-mail reminds to check the non-member bonus"
+  type        = bool
+  default     = false
+}
+
+variable "log_retention_days" {
+  description = "CloudWatch log retention in days"
+  type        = number
+  default     = 14
+}

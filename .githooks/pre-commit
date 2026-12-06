@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+# pre-commit — radar-milhas
+# Scans staged changes with the Claude Code skill "guardiao-de-segredos".
+# Falls back to a basic regex scan when Claude is not installed.
+#
+# Enable (once):        git config core.hooksPath .githooks
+# Skip (emergency):     git commit --no-verify
+#
+# Code in English; messages shown to the user in pt-BR.
+# ---------------------------------------------------------------------------
+set -uo pipefail
+
+STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$STAGED" ] && exit 0
+
+echo "🔒 radar-milhas: verificando informações sensíveis no commit..."
+
+FORBIDDEN_FILES='(\.tfstate(\..*)?$|(^|/)\.env(\..*)?$|\.pem$|\.key$|(^|/)\.terraform/)'
+SECRET_PATTERNS='AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|aws_secret_access_key|ghp_[A-Za-z0-9]{36}|github_pat_|sk-ant-[A-Za-z0-9_-]{10,}|xox[baprs]-'
+
+# ---------------------------------------------------------------------------
+# Fallback without Claude: simple regex
+# ---------------------------------------------------------------------------
+basic_scan() {
+  local failed=0
+
+  if echo "$STAGED" | grep -Eq "$FORBIDDEN_FILES"; then
+    echo "❌ Arquivo proibido em stage:"
+    echo "$STAGED" | grep -E "$FORBIDDEN_FILES" | sed 's/^/   - /'
+    failed=1
+  fi
+
+  if echo "$STAGED" | grep -E '\.tfvars$' | grep -vq '\.example$'; then
+    echo "❌ Arquivo .tfvars em stage (use .tfvars.example)."
+    failed=1
+  fi
+
+  if git diff --cached -U0 --diff-filter=ACMR | grep -E '^\+' | grep -Eq "$SECRET_PATTERNS"; then
+    echo "❌ Possível credencial no conteúdo adicionado."
+    failed=1
+  fi
+
+  return $failed
+}
+
+block() {
+  echo "🚫 Commit bloqueado. ${1:-}"
+  exit 1
+}
+
+if ! command -v claude >/dev/null 2>&1; then
+  echo "⚠️  Claude Code não encontrado no PATH."
+  echo "   Instale: https://code.claude.com/docs  — usando verificação básica por enquanto."
+  basic_scan && { echo "✅ Verificação básica aprovada."; exit 0; }
+  block "Corrija ou use 'git commit --no-verify' por sua conta e risco."
+fi
+
+# ---------------------------------------------------------------------------
+# Claude Code analysis (non-interactive mode)
+# ---------------------------------------------------------------------------
+PROMPT='Use a skill guardiao-de-segredos para analisar as mudanças em stage deste repositório (git diff --cached). Responda no formato da skill e termine obrigatoriamente com a linha RESULTADO: APROVADO ou RESULTADO: BLOQUEADO.'
+
+OUTPUT=$(claude -p "$PROMPT" \
+  --allowedTools "Bash(git diff:*)" "Bash(git status:*)" "Bash(git ls-files:*)" "Grep" "Glob" \
+  2>&1)
+EXIT_CODE=$?
+
+echo "$OUTPUT"
+
+if [ $EXIT_CODE -ne 0 ]; then
+  echo "⚠️  Falha ao executar o Claude (código $EXIT_CODE). Rodando verificação básica."
+  basic_scan && exit 0
+  block
+fi
+
+echo "$OUTPUT" | grep -q "RESULTADO: BLOQUEADO" && block "Motivo apontado pelo guardiao-de-segredos acima."
+
+if echo "$OUTPUT" | grep -q "RESULTADO: APROVADO"; then
+  echo "✅ Nenhuma informação sensível encontrada."
+  exit 0
+fi
+
+echo "⚠️  Resultado inconclusivo do Claude. Rodando verificação básica."
+basic_scan && exit 0
+block
