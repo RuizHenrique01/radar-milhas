@@ -1,6 +1,6 @@
 # radar-milhas
 
-Monitor pessoal de promoções de milhas (Livelo → LATAM Pass). Lê RSS de blogs de milhas, classifica as promoções por categoria e envia alerta por e-mail. Projeto também serve de estudo de AWS, Terraform e DevOps.
+Monitor pessoal de promoções de milhas (Livelo → LATAM Pass). Lê RSS de blogs de milhas, classifica as promoções por categoria, envia alerta por e-mail e atualiza uma página web (S3 + CloudFront). Projeto também serve de estudo de AWS, Terraform e DevOps.
 
 ## Arquitetura
 
@@ -29,22 +29,22 @@ entrypoints  →  infra  →  application  →  domain
 | `src/domain/value_objects/` | Domínio | Objetos imutáveis definidos pelo valor | `Category` e suas regras de correspondência | Estado mutável |
 | `src/domain/services/` | Domínio | Regras que envolvem mais de um objeto ou que não pertencem a um só | `promotion_classifier` (classificar, agrupar), `category_catalog` (categorias e palavras-chave) | Chamadas externas |
 | `src/application/` | Aplicação | Orquestra o domínio para cumprir um objetivo do usuário | — | Detalhes de AWS, HTTP, e-mail |
-| `src/application/ports/` | Aplicação | Contratos (`Protocol`) do que o caso de uso precisa do mundo externo | `PromotionSource`, `SeenPromotionsRepository`, `Notifier` | Implementações |
+| `src/application/ports/` | Aplicação | Contratos (`Protocol`) do que o caso de uso precisa do mundo externo | `PromotionSource`, `SeenPromotionsRepository`, `Notifier`, `PagePublisher` | Implementações |
 | `src/application/use_cases/` | Aplicação | Um arquivo por caso de uso, com método `execute()` | `MonitorPromotions` | Regras de negócio puras (vão para `domain`) |
 | `src/application/dtos/` | Aplicação | Dados de entrada/saída dos casos de uso, sem comportamento | `MonitorResult` | Entidades de domínio |
 | `src/infra/` | Infraestrutura | Adaptadores que implementam as portas e falam com o mundo externo | — | Regras de negócio |
 | `src/infra/feeds/` | Infraestrutura | Coleta de dados via HTTP | `RssClient` | — |
-| `src/infra/aws/` | Infraestrutura | Integração com serviços AWS via boto3 | `DynamoDbSeenPromotions`, `SesNotifier` | — |
-| `src/infra/formatters/` | Infraestrutura | Transforma dados em formato de entrega (texto, HTML) | `alert_formatter` | Decidir o que é relevante |
-| `src/infra/local/` | Infraestrutura | Adaptadores sem AWS para `DRY_RUN` e testes | `InMemoryRepository`, `ConsoleNotifier` | — |
+| `src/infra/aws/` | Infraestrutura | Integração com serviços AWS via boto3 | `DynamoDbSeenPromotions`, `SesNotifier`, `S3PagePublisher` | — |
+| `src/infra/formatters/` | Infraestrutura | Transforma dados em formato de entrega (texto, HTML) | `alert_formatter` (e-mail), `page_formatter` (página web) | Decidir o que é relevante |
+| `src/infra/local/` | Infraestrutura | Adaptadores sem AWS para `DRY_RUN` e testes | `InMemoryRepository`, `ConsoleNotifier`, `FilePagePublisher` | — |
 | `src/entrypoints/` | Entrada (composition root) | Porta de entrada do sistema: lê configuração, escolhe adaptadores, executa o caso de uso e converte a resposta | `lambdas/<nome>/handler.py`; no futuro `cli/`, `api/` | Regras de negócio, acesso direto a AWS |
 | `src/requirements.txt` | — | Dependências de runtime | — | Dependências de dev |
 | `tests/` | — | Espelho exato de `src/`, só com testes (`unittest`, stdlib) + `test_architecture.py` (regra de dependência) e `test_code_style.py` (imports no topo) | — | Código de produção |
-| `terraform/` | — | Todos os recursos AWS. A Lambda empacota a pasta `src/` inteira | — | Segredos, `.tfvars` reais |
+| `terraform/` | — | Todos os recursos AWS. A Lambda empacota a pasta `src/` inteira. `page.tf` tem o bucket da página e o CloudFront | — | Segredos, `.tfvars` reais |
 
 ### Fluxo
 
-EventBridge → `entrypoints/.../handler.py` → `MonitorPromotions.execute()` → `RssClient.fetch()` → `classify()` (domínio) → `DynamoDbSeenPromotions.register_if_new()` → `group_by_category()` (domínio) → `SesNotifier.send()` → `MonitorResult` → `dict` para a Lambda.
+EventBridge → `entrypoints/.../handler.py` → `MonitorPromotions.execute()` → `RssClient.fetch()` → `classify()` (domínio) → `DynamoDbSeenPromotions.register_if_new()` → `group_by_category()` (domínio) → `SesNotifier.send()` → `S3PagePublisher.publish()` (todas as promoções relevantes, não só as novas; falha aqui só gera log) → `MonitorResult` → `dict` para a Lambda.
 
 ### Onde colocar algo novo
 
@@ -67,6 +67,7 @@ PYTHONPATH=src python -m unittest discover -s tests -t . -v
 
 # Rodar localmente sem AWS (dentro de src/)
 DRY_RUN=1 python -m entrypoints.lambdas.promotion_monitor.handler
+# A página de prévia é gravada na pasta temporária (radar-milhas.html) ou em PAGE_FILE
 
 # Terraform
 terraform -chdir=terraform init
@@ -110,7 +111,7 @@ git config core.hooksPath .githooks
 - Acumula Livelo via compra de pontos e shopping (Amazon, Mercado Livre, Uber, Localiza).
 - Transfere para LATAM Pass só com bônus ≥ 100%. Ainda não assina clube (planeja assinar).
 - Destinos de interesse: Chile e Gramado (aeroportos POA/CXJ). Quer economizar também em hospedagem.
-- Canal de alerta: e-mail.
+- Canal de alerta: e-mail. Também consulta a página web das promoções atuais (URL no output `page_url`).
 
 ## Regras importantes
 

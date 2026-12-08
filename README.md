@@ -105,6 +105,8 @@ flowchart LR
     E -->|sim| X
     E -->|não| F[📧 Amazon SES]
     F --> G[📬 Seu e-mail]
+    D -->|todas as relevantes| P[🪣 S3 index.html]
+    P --> Q[🌐 CloudFront HTTPS<br/>página de promoções]
 ```
 
 1. **EventBridge** dispara a Lambda a cada 2 horas
@@ -112,6 +114,7 @@ flowchart LR
 3. Cada post é **classificado** pelas regras de domínio (categoria + bônus mínimo)
 4. O **DynamoDB** guarda o que já foi avisado por 30 dias, então você nunca recebe o mesmo alerta duas vezes
 5. Se houver novidade, o **SES** envia um e-mail agrupado por categoria
+6. A cada execução, a Lambda grava no **S3** uma página com **todas** as promoções relevantes do momento, servida em HTTPS pelo **CloudFront** (dá pra abrir de qualquer lugar, inclusive do celular)
 
 ---
 
@@ -226,7 +229,7 @@ PYTHONPATH=src python -m unittest discover -s tests -t . -v
 
 ### 3️⃣ Testar localmente, sem AWS
 
-O modo `DRY_RUN` lê os feeds de verdade, mas guarda tudo em memória e **imprime o e-mail no terminal**, sem gastar nada na AWS:
+O modo `DRY_RUN` lê os feeds de verdade, mas guarda tudo em memória, **imprime o e-mail no terminal** e grava uma **prévia da página** na pasta temporária (o caminho aparece no terminal; mude com `PAGE_FILE`), sem gastar nada na AWS:
 
 ```powershell
 cd src
@@ -253,11 +256,20 @@ aws lambda invoke --function-name radar-milhas-promotion-monitor --region us-eas
 type out.json
 ```
 
-A resposta mostra quantos posts foram lidos, quantos eram relevantes e quantos eram novos:
+A resposta mostra quantos posts foram lidos, quantos eram relevantes, quantos eram novos e se a página foi atualizada:
 
 ```json
-{"read": 40, "relevant": 3, "new": 3, "by_category": {"transfer": 1, "hotels": 1, "shopping": 1, ...}}
+{"read": 40, "relevant": 3, "new": 3, "by_category": {"transfer": 1, "hotels": 1, "shopping": 1, ...}, "page_published": true}
 ```
+
+### 6️⃣ Abrir a página de promoções
+
+```powershell
+terraform -chdir=terraform output page_url
+```
+
+> [!NOTE]
+> Na primeira vez, o CloudFront leva alguns minutos para ficar no ar, e a página só existe depois da primeira execução da Lambda (rode o passo 5). Depois disso, ela é atualizada a cada execução, com cache de 5 minutos.
 
 ---
 
@@ -277,6 +289,7 @@ Tudo é definido em `terraform/terraform.tfvars` (esse arquivo **não vai pro Gi
 | `region` | `us-east-1` | Região AWS (Norte da Virgínia) |
 | `aws_profile` | `default` | Perfil da AWS CLI usado para autenticar (`~/.aws/credentials`) |
 | `log_retention_days` | `14` | Por quantos dias guardar os logs |
+| `page_price_class` | `PriceClass_All` | Classe de preço do CloudFront da página. `PriceClass_All` inclui o ponto de presença de São Paulo |
 
 ```hcl
 # terraform.tfvars
@@ -373,6 +386,8 @@ Roda dentro do **free tier da AWS**:
 | SES | alguns e-mails por dia | centavos por mil e-mails |
 | EventBridge | ~360 eventos | regras agendadas gratuitas |
 | CloudWatch Logs | poucos MB | 5 GB/mês |
+| S3 (página) | 1 arquivo de poucos KB, ~360 gravações | 5 GB + 2 mil PUTs/mês (12 meses) |
+| CloudFront (página) | alguns acessos por dia | 1 TB + 10 milhões de requisições/mês sempre grátis |
 
 ---
 
@@ -384,6 +399,7 @@ Roda dentro do **free tier da AWS**:
 - [x] Categorias: transferência, compra de pontos, passagens, hotéis, shopping
 - [x] Clean Architecture + DDD com testes de arquitetura e estilo
 - [x] Pre-commit com verificação de segredos via Claude Code
+- [x] Página web com as promoções atuais (S3 + CloudFront)
 - [ ] Ajustar filtros com base nos alertas reais
 - [ ] Backend S3 para o state do Terraform
 - [ ] GitHub Actions com OIDC (plan no PR, apply no merge)

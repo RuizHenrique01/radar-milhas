@@ -10,6 +10,7 @@ class MonitorResult:
     relevant: int
     new: int
     by_category: dict[str, int] = field(default_factory=dict)
+    page_published: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)

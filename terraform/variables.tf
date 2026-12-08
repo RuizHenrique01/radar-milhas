@@ -43,3 +43,9 @@ variable "log_retention_days" {
   type        = number
   default     = 14
 }
+
+variable "page_price_class" {
+  description = "CloudFront price class for the promotions page. PriceClass_All includes the São Paulo edge"
+  type        = string
+  default     = "PriceClass_All"
+}

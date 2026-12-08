@@ -70,6 +70,12 @@ data "aws_iam_policy_document" "promotion_monitor" {
   }
 
   statement {
+    sid       = "PublishPage"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.page.arn}/index.html"]
+  }
+
+  statement {
     sid       = "SendAlert"
     actions   = ["ses:SendEmail"]
     resources = ["*"]
@@ -118,6 +124,7 @@ resource "aws_lambda_function" "promotion_monitor" {
       EMAIL_TO    = var.email_to
       MIN_BONUS   = tostring(var.min_bonus)
       CLUB_MEMBER = tostring(var.club_member)
+      PAGE_BUCKET = aws_s3_bucket.page.id
     }
   }
 

@@ -10,3 +10,12 @@ output "dynamodb_table" {
 output "schedule" {
   value = aws_cloudwatch_event_rule.schedule.schedule_expression
 }
+
+output "page_url" {
+  description = "Promotions page (updated on every run)"
+  value       = "https://${aws_cloudfront_distribution.page.domain_name}"
+}
+
+output "page_bucket" {
+  value = aws_s3_bucket.page.id
+}

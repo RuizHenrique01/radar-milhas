@@ -11,17 +11,23 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 
 from application.use_cases.monitor_promotions import MonitorPromotions
 from infra.aws.dynamodb_seen_promotions import DynamoDbSeenPromotions
+from infra.aws.s3_page_publisher import S3PagePublisher
 from infra.aws.ses_notifier import SesNotifier
 from infra.feeds.rss_client import RssClient
+from infra.local.file_page_publisher import FilePagePublisher
 from infra.local.in_memory import ConsoleNotifier, InMemoryRepository
 
 logging.getLogger().setLevel(logging.INFO)
 
 DEFAULT_FEEDS = "https://www.melhoresdestinos.com.br/feed,https://passageirodeprimeira.com/feed/"
+# Outside src/ on purpose: anything inside src/ is packaged into the Lambda zip.
+DEFAULT_PAGE_FILE = str(Path(tempfile.gettempdir()) / "radar-milhas.html")
 
 
 def _split(value: str) -> list[str]:
@@ -37,6 +43,8 @@ class Settings:
     table_name: str = ""
     email_from: str = ""
     email_to: tuple[str, ...] = ()
+    page_bucket: str = ""
+    page_file: str = DEFAULT_PAGE_FILE
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -48,6 +56,8 @@ class Settings:
             table_name=os.environ.get("TABLE_NAME", ""),
             email_from=os.environ.get("EMAIL_FROM", ""),
             email_to=tuple(_split(os.environ.get("EMAIL_TO", ""))),
+            page_bucket=os.environ.get("PAGE_BUCKET", ""),
+            page_file=os.environ.get("PAGE_FILE", DEFAULT_PAGE_FILE),
         )
 
     def validate(self) -> None:
@@ -68,6 +78,7 @@ def build_use_case(settings: Settings) -> MonitorPromotions:
     if settings.dry_run:
         repository = InMemoryRepository()
         notifier = ConsoleNotifier(settings.club_member)
+        page_publisher = FilePagePublisher(settings.page_file, settings.club_member)
     else:
         repository = DynamoDbSeenPromotions(table=settings.table_name)
         notifier = SesNotifier(
@@ -75,8 +86,16 @@ def build_use_case(settings: Settings) -> MonitorPromotions:
             recipients=list(settings.email_to),
             club_member=settings.club_member,
         )
+        # The page is optional: without PAGE_BUCKET the radar only sends e-mails.
+        page_publisher = (
+            S3PagePublisher(bucket=settings.page_bucket, club_member=settings.club_member)
+            if settings.page_bucket else None
+        )
 
-    return MonitorPromotions(settings.feeds, RssClient(), repository, notifier, settings.min_bonus)
+    return MonitorPromotions(
+        settings.feeds, RssClient(), repository, notifier, settings.min_bonus,
+        page_publisher=page_publisher,
+    )
 
 
 def lambda_handler(event, context):
