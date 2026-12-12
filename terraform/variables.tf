@@ -15,15 +15,32 @@ variable "email_from" {
   type        = string
 }
 
+variable "email_from_name" {
+  description = "Display name of the alert sender, shown in the inbox"
+  type        = string
+  default     = "Radar de Milhas"
+}
+
 variable "email_to" {
   description = "Alert recipient (must also be verified while SES is in sandbox)"
   type        = string
 }
 
 variable "schedule" {
-  description = "Run frequency (EventBridge schedule expression)"
+  description = "When to run (EventBridge Scheduler cron, in schedule_timezone). Default: every 2 hours from 06:00 to 22:00"
   type        = string
-  default     = "rate(2 hours)"
+  default     = "cron(0 6-22/2 * * ? *)"
+
+  validation {
+    condition     = can(regex("^(cron|rate)\\(.+\\)$", var.schedule))
+    error_message = "schedule must be a cron(...) or rate(...) expression."
+  }
+}
+
+variable "schedule_timezone" {
+  description = "IANA time zone used by the schedule"
+  type        = string
+  default     = "America/Manaus"
 }
 
 variable "min_bonus" {

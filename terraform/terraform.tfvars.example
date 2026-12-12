@@ -4,4 +4,4 @@ email_from  = "your-email@example.com"
 email_to    = "your-email@example.com"
 min_bonus   = 100
 club_member = false
-schedule    = "rate(2 hours)"
+schedule    = "cron(0 6-22/2 * * ? *)" # every 2h, 06:00-22:00 (Manaus time)

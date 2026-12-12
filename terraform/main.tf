@@ -119,12 +119,13 @@ resource "aws_lambda_function" "promotion_monitor" {
 
   environment {
     variables = {
-      TABLE_NAME  = aws_dynamodb_table.seen_promotions.name
-      EMAIL_FROM  = var.email_from
-      EMAIL_TO    = var.email_to
-      MIN_BONUS   = tostring(var.min_bonus)
-      CLUB_MEMBER = tostring(var.club_member)
-      PAGE_BUCKET = aws_s3_bucket.page.id
+      TABLE_NAME      = aws_dynamodb_table.seen_promotions.name
+      EMAIL_FROM      = var.email_from
+      EMAIL_FROM_NAME = var.email_from_name
+      EMAIL_TO        = var.email_to
+      MIN_BONUS       = tostring(var.min_bonus)
+      CLUB_MEMBER     = tostring(var.club_member)
+      PAGE_BUCKET     = aws_s3_bucket.page.id
     }
   }
 
@@ -132,22 +133,63 @@ resource "aws_lambda_function" "promotion_monitor" {
 }
 
 # ---------------------------------------------------------------------------
-# EventBridge — schedule
+# EventBridge Scheduler — runs only in the configured local time window.
+# Scheduler (unlike classic EventBridge rules) accepts a time zone, so the cron
+# expression is written in Manaus time instead of UTC.
 # ---------------------------------------------------------------------------
-resource "aws_cloudwatch_event_rule" "schedule" {
-  name                = "${local.name}-schedule"
-  schedule_expression = var.schedule
+data "aws_caller_identity" "current" {}
+
+data "aws_iam_policy_document" "scheduler_assume_role" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["scheduler.amazonaws.com"]
+    }
+    # Only schedules from this account can use the role (confused deputy protection)
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
 }
 
-resource "aws_cloudwatch_event_target" "promotion_monitor" {
-  rule = aws_cloudwatch_event_rule.schedule.name
-  arn  = aws_lambda_function.promotion_monitor.arn
+resource "aws_iam_role" "scheduler" {
+  name               = "${local.name}-scheduler-role"
+  assume_role_policy = data.aws_iam_policy_document.scheduler_assume_role.json
 }
 
-resource "aws_lambda_permission" "eventbridge" {
-  statement_id  = "AllowEventBridgeInvoke"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.promotion_monitor.function_name
-  principal     = "events.amazonaws.com"
-  source_arn    = aws_cloudwatch_event_rule.schedule.arn
+data "aws_iam_policy_document" "scheduler" {
+  statement {
+    sid       = "InvokeMonitor"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.promotion_monitor.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "scheduler" {
+  role   = aws_iam_role.scheduler.id
+  policy = data.aws_iam_policy_document.scheduler.json
+}
+
+resource "aws_scheduler_schedule" "promotion_monitor" {
+  name                         = "${local.name}-schedule"
+  schedule_expression          = var.schedule
+  schedule_expression_timezone = var.schedule_timezone
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = aws_lambda_function.promotion_monitor.arn
+    role_arn = aws_iam_role.scheduler.arn
+
+    # A missed run is not worth retrying for hours: the next one comes soon.
+    retry_policy {
+      maximum_retry_attempts       = 2
+      maximum_event_age_in_seconds = 3600
+    }
+  }
 }

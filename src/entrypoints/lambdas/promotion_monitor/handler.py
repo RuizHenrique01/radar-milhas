@@ -42,6 +42,7 @@ class Settings:
     dry_run: bool
     table_name: str = ""
     email_from: str = ""
+    email_from_name: str = "Radar de Milhas"
     email_to: tuple[str, ...] = ()
     page_bucket: str = ""
     page_file: str = DEFAULT_PAGE_FILE
@@ -55,6 +56,7 @@ class Settings:
             dry_run=os.environ.get("DRY_RUN", "0") == "1",
             table_name=os.environ.get("TABLE_NAME", ""),
             email_from=os.environ.get("EMAIL_FROM", ""),
+            email_from_name=os.environ.get("EMAIL_FROM_NAME", "Radar de Milhas"),
             email_to=tuple(_split(os.environ.get("EMAIL_TO", ""))),
             page_bucket=os.environ.get("PAGE_BUCKET", ""),
             page_file=os.environ.get("PAGE_FILE", DEFAULT_PAGE_FILE),
@@ -83,6 +85,7 @@ def build_use_case(settings: Settings) -> MonitorPromotions:
         repository = DynamoDbSeenPromotions(table=settings.table_name)
         notifier = SesNotifier(
             sender=settings.email_from,
+            sender_name=settings.email_from_name,
             recipients=list(settings.email_to),
             club_member=settings.club_member,
         )

@@ -8,7 +8,8 @@ output "dynamodb_table" {
 }
 
 output "schedule" {
-  value = aws_cloudwatch_event_rule.schedule.schedule_expression
+  description = "When the radar runs, in the schedule time zone"
+  value       = "${aws_scheduler_schedule.promotion_monitor.schedule_expression} (${aws_scheduler_schedule.promotion_monitor.schedule_expression_timezone})"
 }
 
 output "page_url" {
