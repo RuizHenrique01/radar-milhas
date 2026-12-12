@@ -29,8 +29,43 @@ class TestClassify(unittest.TestCase):
     def test_flight_to_gramado_via_porto_alegre(self):
         self.assertEqual(key("Resgates LATAM para Porto Alegre por 7 mil pontos"), "flights")
 
-    def test_hotel_at_destination(self):
-        self.assertEqual(key("Hotéis em Gramado com diárias a partir de R$ 250"), "hotels")
+    def test_flight_without_destination(self):
+        self.assertEqual(key("Emita passagens nacionais na LATAM a partir de 4.602 milhas + taxas"), "flights")
+
+    def test_card_sign_up_bonus_is_earning_not_flight(self):
+        self.assertEqual(key("Receba até 40 mil milhas na adesão do Cartão LATAM Pass Itaú"), "earn_latam_pass")
+
+    def test_transfer_from_other_partner_ignores_min_bonus(self):
+        self.assertEqual(
+            key("LATAM Pass oferece 50% de bônus na transferência de pontos do Premmia"),
+            "earn_latam_pass",
+        )
+
+    def test_livelo_transfer_below_min_bonus_does_not_fall_into_earning(self):
+        self.assertIsNone(key("Livelo dá 60% de bônus na transferência para LATAM Pass"))
+
+    def test_livelo_earning_safety_net(self):
+        self.assertEqual(key("Ganhe 5 mil pontos Livelo na adesão do cartão Bradesco"), "earn_livelo")
+        self.assertEqual(key("Pontos em dobro Livelo no Clube de Vantagens Vivo"), "earn_livelo")
+
+    def test_specific_store_keeps_shopping_category(self):
+        self.assertEqual(key("Ganhe 10 pontos Livelo por real na Amazon"), "shopping")
+
+    def test_livelo_transfer_to_other_program_is_ignored(self):
+        self.assertIsNone(key("Livelo oferece até 80% de bônus na transferência para a Smiles"))
+        self.assertIsNone(key("Ganhe 100% de bônus ao transferir Livelo para o Azul Fidelidade"))
+
+    def test_latam_pass_store_coupon_is_ignored(self):
+        self.assertIsNone(key("LATAM Pass oferece cupom de 30% de desconto na Shopee"))
+
+    def test_hotel_without_points_is_ignored(self):
+        self.assertIsNone(key("Hotéis em Gramado com diárias a partir de R$ 250"))
+
+    def test_club_with_milheiro_is_points_purchase(self):
+        self.assertEqual(
+            key("Último dia para receber 24 mil pontos ao assinar o Clube Livelo Essencial – Milheiro a partir de R$ 22,45"),
+            "points_purchase",
+        )
 
     def test_hotel_earning_livelo_points(self):
         self.assertEqual(key("Booking dá 10 pontos Livelo por real em reservas"), "hotels")
