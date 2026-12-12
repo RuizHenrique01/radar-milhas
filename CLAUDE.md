@@ -44,7 +44,7 @@ entrypoints  →  infra  →  application  →  domain
 
 ### Fluxo
 
-EventBridge → `entrypoints/.../handler.py` → `MonitorPromotions.execute()` → `RssClient.fetch()` → `classify()` (domínio) → `DynamoDbSeenPromotions.register_if_new()` → `group_by_category()` (domínio) → `SesNotifier.send()` → `S3PagePublisher.publish()` (todas as promoções relevantes, não só as novas; falha aqui só gera log) → `MonitorResult` → `dict` para a Lambda.
+EventBridge Scheduler (06h–22h, horário de Manaus) → `entrypoints/.../handler.py` → `MonitorPromotions.execute()` → `RssClient.fetch()` → `classify()` (domínio) → `DynamoDbSeenPromotions.register_if_new()` → `group_by_category()` (domínio) → `SesNotifier.send()` → `S3PagePublisher.publish()` (todas as promoções relevantes, não só as novas; falha aqui só gera log) → `MonitorResult` → `dict` para a Lambda.
 
 ### Onde colocar algo novo
 
@@ -54,6 +54,7 @@ EventBridge → `entrypoints/.../handler.py` → `MonitorPromotions.execute()` �
 - **Novo recurso externo** (ex.: Telegram, S3, outra API) → porta em `application/ports/` + adaptador em `infra/<área>/` + teste em `tests/infra/<área>/`.
 - **Nova forma de executar** (ex.: CLI, outra Lambda) → `entrypoints/<tipo>/`.
 - Em todos os casos: teste no caminho equivalente em `tests/`.
+- **Decisão de arquitetura** (novo serviço AWS, mudança de regra de negócio relevante, troca de abordagem) → nova ADR em `docs/adr/`, seguindo o `docs/adr/README.md`.
 
 ## Comandos
 
@@ -110,7 +111,7 @@ git config core.hooksPath .githooks
 
 - Acumula Livelo via compra de pontos e shopping (Amazon, Mercado Livre, Uber, Localiza).
 - Transfere para LATAM Pass só com bônus ≥ 100%. Ainda não assina clube (planeja assinar).
-- Destinos de interesse: Chile e Gramado (aeroportos POA/CXJ). Quer economizar também em hospedagem.
+- O radar foca em acumular e resgatar milhas, sem filtro de destino. Quer economizar também em hospedagem (com pontos Livelo).
 - Canal de alerta: e-mail. Também consulta a página web das promoções atuais (URL no output `page_url`).
 
 ## Regras importantes

@@ -42,7 +42,7 @@ No mundo das milhas, as melhores oportunidades **duram horas, às vezes poucos d
 - 🔁 Transferência bonificada Livelo → LATAM Pass com **100% de bônus** (os mesmos pontos viram o dobro de milhas)
 - 💰 Compra de pontos com desconto agressivo
 - 🛒 Lojas parceiras pagando **muito mais pontos por real** que o normal
-- ✈️ Resgates baratos pra destinos que você quer conhecer
+- ✈️ Resgates baratos em milhas LATAM Pass
 
 Quem não está olhando na hora certa perde. O **radar-milhas** faz esse trabalho por você: lê os principais blogs de milhas a cada 2 horas, filtra só o que interessa e manda um e-mail organizado.
 
@@ -59,14 +59,16 @@ Quem não está olhando na hora certa perde. O **radar-milhas** faz esse trabalh
 |:-:|---|---|---|
 | 🔁 | **Transferência bonificada** | Livelo → LATAM Pass com bônus ≥ `min_bonus` (padrão **100%**) | É o maior multiplicador de milhas |
 | 💰 | **Compra de pontos** | Livelo ou LATAM Pass vendendo pontos/milhas com desconto | Completar saldo pagando menos por milheiro |
-| ✈️ | **Passagens em milhas** | LATAM Pass para **Chile** (Santiago, Atacama...) e **região de Gramado** (POA, CXJ) | Os destinos da próxima viagem |
-| 🏨 | **Hospedagem** | Hotéis nos destinos **ou** reservas que dão pontos Livelo | Economizar na estadia e ainda acumular |
+| ✈️ | **Passagens em milhas** | Resgates LATAM Pass em promoção, para qualquer destino | Usar bem as milhas acumuladas |
+| 🎁 | **Ganhar milhas LATAM Pass** | Bônus de cartão e transferências de outros parceiros (Premmia, bancos) | Acumular milhas além da Livelo |
+| 🎁 | **Ganhar pontos Livelo** | Outras promoções de acúmulo Livelo (cartões, parceiros, pontos em dobro). Fica por último, como rede de segurança | Não perder nenhum jeito de acumular |
+| 🏨 | **Hospedagem** | Reservas que dão pontos Livelo | Acumular pontos na estadia |
 | 🛒 | **Shopping Livelo** | **Amazon, Mercado Livre, Uber e Localiza** pagando pontos | Ganhar mais em compras que você já faz |
 
 A ordem da tabela é a **prioridade**: se um post se encaixa em mais de uma categoria, ele entra na primeira.
 
 > [!TIP]
-> Quer mudar destinos, lojas ou palavras-chave? Tudo fica em um único arquivo:
+> Quer mudar lojas ou palavras-chave? Tudo fica em um único arquivo:
 > [`src/domain/services/category_catalog.py`](src/domain/services/category_catalog.py)
 
 ### Exemplo de alerta
@@ -80,8 +82,8 @@ Assunto: 🔁 3 alerta(s): Livelo dá 100% de bônus na transferência para LATA
   ⚠️ Você não assina clube Livelo/LATAM Pass: o percentual anunciado costuma ser
      o de assinantes. Confira o bônus para não assinantes antes de transferir.
 
-🏨 Hospedagem — destinos e pontos Livelo
-- Hotéis em Gramado com diárias a partir de R$ 250
+🏨 Hospedagem que dá pontos Livelo
+- Booking dá 10 pontos Livelo por real em reservas
   https://...
 
 🛒 Shopping Livelo — lojas e serviços que você usa
@@ -97,7 +99,7 @@ Assunto: 🔁 3 alerta(s): Livelo dá 100% de bônus na transferência para LATA
 
 ```mermaid
 flowchart LR
-    A[⏰ EventBridge<br/>a cada 2h] --> B[λ Lambda<br/>promotion_monitor]
+    A[⏰ EventBridge Scheduler<br/>a cada 2h, 06h–22h] --> B[λ Lambda<br/>promotion_monitor]
     B --> C[📰 RSS dos blogs<br/>Melhores Destinos<br/>Passageiro de Primeira]
     C --> D{🧠 Classificação<br/>por categoria}
     D -->|irrelevante| X[🗑️ descarta]
@@ -109,7 +111,7 @@ flowchart LR
     P --> Q[🌐 CloudFront HTTPS<br/>página de promoções]
 ```
 
-1. **EventBridge** dispara a Lambda a cada 2 horas
+1. **EventBridge Scheduler** dispara a Lambda a cada 2 horas, só das 06h às 22h (horário de Manaus)
 2. A Lambda lê o **RSS** dos blogs de milhas (só fontes públicas)
 3. Cada post é **classificado** pelas regras de domínio (categoria + bônus mínimo)
 4. O **DynamoDB** guarda o que já foi avisado por 30 dias, então você nunca recebe o mesmo alerta duas vezes
@@ -171,13 +173,14 @@ radar-milhas/
 │   └── requirements.txt
 ├── tests/                               # 🧪 espelho de src/ + testes de arquitetura e estilo
 ├── terraform/                           # ☁️ infraestrutura AWS
+├── docs/adr/                            # 📝 decisões de arquitetura (ADRs)
 ├── .claude/                             # 🤖 settings e skills do Claude Code
 ├── .githooks/pre-commit                 # 🔒 verificação de segredos
 ├── CLAUDE.md                            # regras e propósito de cada pasta
 └── README.md
 ```
 
-O propósito detalhado de cada pasta está no [`CLAUDE.md`](CLAUDE.md).
+O propósito detalhado de cada pasta está no [`CLAUDE.md`](CLAUDE.md). As decisões de arquitetura e o motivo de cada uma estão nas [ADRs](docs/adr/README.md).
 
 </details>
 
@@ -285,7 +288,9 @@ Tudo é definido em `terraform/terraform.tfvars` (esse arquivo **não vai pro Gi
 | `email_to` | — | Quem recebe o alerta. Aceita vários, separados por vírgula |
 | `min_bonus` | `100` | Bônus mínimo (%) de transferência para alertar |
 | `club_member` | `false` | Mude para `true` quando assinar Clube Livelo/LATAM Pass |
-| `schedule` | `rate(2 hours)` | Frequência de execução |
+| `email_from_name` | `Radar de Milhas` | Nome do remetente exibido na caixa de entrada |
+| `schedule` | `cron(0 6-22/2 * * ? *)` | Quando rodar (cron no fuso de `schedule_timezone`) |
+| `schedule_timezone` | `America/Manaus` | Fuso horário do agendamento |
 | `region` | `us-east-1` | Região AWS (Norte da Virgínia) |
 | `aws_profile` | `default` | Perfil da AWS CLI usado para autenticar (`~/.aws/credentials`) |
 | `log_retention_days` | `14` | Por quantos dias guardar os logs |
@@ -381,12 +386,12 @@ Roda dentro do **free tier da AWS**:
 
 | Serviço | Uso mensal aproximado | Free tier |
 |---|---|---|
-| Lambda | ~360 execuções | 1 milhão/mês |
+| Lambda | ~270 execuções | 1 milhão/mês |
 | DynamoDB | poucas centenas de gravações | 25 GB + on-demand barato |
 | SES | alguns e-mails por dia | centavos por mil e-mails |
-| EventBridge | ~360 eventos | regras agendadas gratuitas |
+| EventBridge Scheduler | ~270 invocações | 14 milhões/mês |
 | CloudWatch Logs | poucos MB | 5 GB/mês |
-| S3 (página) | 1 arquivo de poucos KB, ~360 gravações | 5 GB + 2 mil PUTs/mês (12 meses) |
+| S3 (página) | 1 arquivo de poucos KB, ~270 gravações | 5 GB + 2 mil PUTs/mês (12 meses) |
 | CloudFront (página) | alguns acessos por dia | 1 TB + 10 milhões de requisições/mês sempre grátis |
 
 ---
@@ -440,7 +445,7 @@ Mude `club_member = true` no `terraform.tfvars` e rode `terraform apply`. O avis
 </details>
 
 <details>
-<summary><b>Como adiciono um destino ou uma loja?</b></summary>
+<summary><b>Como adiciono uma loja ou palavra-chave?</b></summary>
 
 Edite `src/domain/services/category_catalog.py`, adicione um teste em `tests/domain/services/test_promotion_classifier.py`, rode os testes e depois `terraform apply`.
 </details>
